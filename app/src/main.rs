@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod arc;
+
 use joiner_core as core;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -9,17 +11,17 @@ use std::time::Instant;
 use tauri::{Emitter, Manager, State};
 
 /// התיקייה שבה הקובץ רץ. זו התיקייה היחידה שהכלי כותב אליה.
-fn exe_dir() -> PathBuf {
+pub(crate) fn exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-struct AppState {
-    cancel: Arc<AtomicBool>,
-    busy: Mutex<bool>,
-    out_dir: PathBuf,
+pub(crate) struct AppState {
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) busy: Mutex<bool>,
+    pub(crate) out_dir: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -350,7 +352,10 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(AppState { cancel: Arc::new(AtomicBool::new(false)), busy: Mutex::new(false), out_dir })
         .invoke_handler(tauri::generate_handler![
-            scan, scan_dir, pick_folder, pick_file, start_join, start_compress, cancel, delete_parts, reveal, app_info
+            scan, scan_dir, pick_folder, pick_file, start_join, start_compress, cancel, delete_parts, reveal, app_info,
+            arc::describe_paths, arc::pick_files, arc::pick_dirs, arc::pick_archive, arc::pick_out_dir, arc::arc_levels,
+            arc::suggest_create, arc::suggest_extract, arc::arc_exists, arc::list_archive,
+            arc::start_create, arc::start_extract, arc::start_test
         ])
         .setup(move |app| {
             let _ = std::fs::create_dir_all(&data_dir);

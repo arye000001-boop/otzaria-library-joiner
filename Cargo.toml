@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "app"]
+members = ["core", "archive", "app"]
 resolver = "2"
 
 [profile.release]
@@ -17,6 +17,8 @@ opt-level = 3
 [profile.release.package.zstd-safe]
 opt-level = 3
 [profile.release.package.zstd]
+opt-level = 3
+[profile.release.package.archive-core]
 opt-level = 3
 [profile.release.package.sha2]
 opt-level = 3
