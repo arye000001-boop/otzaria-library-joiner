@@ -51,7 +51,8 @@ jobs:
           set +e
           cargo test --locked -p joiner-core -p archive-core --release > out.txt 2>&1
           code=$?
-          grep -n -E "panicked at|^test .*FAILED|mismatch|left:|right:|Msg\(|expected|7z failed" out.txt | head -25 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
+          awk '/---- passwords_zip_and_7z_interop stdout ----/{f=1} f{print} /---- tar_formats/{exit}' out.txt | head -12 | while IFS= read -r l; do echo "::error::${l:0:1200}"; done
+          grep -n "^test .*FAILED" out.txt | while IFS= read -r l; do echo "::error::${l}"; done
           echo "::notice::tools: $(which 7z tar python3 python zip zstd 2>&1 | tr '\n' ' ')"
           exit $code
 
