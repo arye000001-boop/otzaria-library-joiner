@@ -25,7 +25,11 @@ fn describe(p: &Path) -> Option<PathInfo> {
     let (size, files) = if meta.is_dir() {
         let mut s = 0;
         let mut n = 0;
-        for e in walkdir::WalkDir::new(p).follow_links(false).into_iter().flatten() {
+        for e in walkdir::WalkDir::new(p)
+            .follow_links(false)
+            .into_iter()
+            .flatten()
+        {
             if e.file_type().is_file() {
                 s += e.metadata().map(|m| m.len()).unwrap_or(0);
                 n += 1;
@@ -35,14 +39,25 @@ fn describe(p: &Path) -> Option<PathInfo> {
     } else {
         (meta.len(), 1)
     };
-    Some(PathInfo { path: p.to_string_lossy().to_string(), name, size, is_dir: meta.is_dir(), files })
+    Some(PathInfo {
+        path: p.to_string_lossy().to_string(),
+        name,
+        size,
+        is_dir: meta.is_dir(),
+        files,
+    })
 }
 
 #[tauri::command]
 pub async fn describe_paths(paths: Vec<String>) -> Vec<PathInfo> {
-    tauri::async_runtime::spawn_blocking(move || paths.iter().filter_map(|p| describe(Path::new(p))).collect())
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .iter()
+            .filter_map(|p| describe(Path::new(p)))
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -95,9 +110,11 @@ pub async fn pick_archive(window: tauri::WebviewWindow) -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn pick_out_dir(window: tauri::WebviewWindow, start: Option<String>) -> Option<String> {
+pub async fn arc_pick_dest(window: tauri::WebviewWindow, start: Option<String>) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut d = rfd::FileDialog::new().set_title("בחירת תיקיית יעד").set_parent(&window);
+        let mut d = rfd::FileDialog::new()
+            .set_title("בחירת תיקיית יעד")
+            .set_parent(&window);
         if let Some(s) = start.filter(|s| Path::new(s).is_dir()) {
             d = d.set_directory(s);
         }
@@ -119,7 +136,11 @@ pub struct LevelsOut {
 pub fn arc_levels(format: String) -> Result<LevelsOut, String> {
     let f = ac::Format::from_id(&format).ok_or("פורמט לא מוכר")?;
     let (levels, default) = ac::levels(f);
-    Ok(LevelsOut { levels, default, password: f.supports_password() })
+    Ok(LevelsOut {
+        levels,
+        default,
+        password: f.supports_password(),
+    })
 }
 
 #[derive(Serialize)]
@@ -132,9 +153,16 @@ pub struct Suggest {
 #[tauri::command]
 pub fn suggest_create(paths: Vec<String>) -> Suggest {
     let first = paths.first().map(PathBuf::from).unwrap_or_default();
-    let dir = first.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let dir = first
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
     let name = if paths.len() == 1 {
-        first.file_stem().map(|s| s.to_string_lossy().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "ארכיון".into())
+        first
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "ארכיון".into())
     } else {
         "ארכיון".into()
     };
@@ -145,26 +173,40 @@ pub fn suggest_create(paths: Vec<String>) -> Suggest {
 #[tauri::command]
 pub fn suggest_extract(archive: String) -> Suggest {
     let p = PathBuf::from(&archive);
-    let mut n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let mut n = p
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     if let Some(i) = n.rfind(".part-") {
         n.truncate(i);
     }
-    for ext in [".tar.gz", ".tar.zst", ".tgz", ".tzst", ".zip", ".7z", ".zst", ".tar", ".gz"] {
+    for ext in [
+        ".tar.gz", ".tar.zst", ".tgz", ".tzst", ".zip", ".7z", ".zst", ".tar", ".gz",
+    ] {
         if n.to_lowercase().ends_with(ext) {
             n.truncate(n.len() - ext.len());
             break;
         }
     }
     let base = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-    Suggest { dir: base.join(&n).to_string_lossy().to_string(), name: n }
+    Suggest {
+        dir: base.join(&n).to_string_lossy().to_string(),
+        name: n,
+    }
 }
 
 #[tauri::command]
 pub fn arc_exists(out_dir: String, name: String, format: String, split: bool) -> bool {
-    let Some(f) = ac::Format::from_id(&format) else { return false };
+    let Some(f) = ac::Format::from_id(&format) else {
+        return false;
+    };
     let file = format!("{name}.{}", f.ext());
     let d = PathBuf::from(out_dir);
-    if split { d.join(format!("{file}.part-000")).exists() || d.join(&file).exists() } else { d.join(file).exists() }
+    if split {
+        d.join(format!("{file}.part-000")).exists() || d.join(&file).exists()
+    } else {
+        d.join(file).exists()
+    }
 }
 
 #[derive(Serialize)]
@@ -180,18 +222,34 @@ impl From<ac::Error> for ErrOut {
             ac::Error::Cancelled => "cancelled",
             _ => "error",
         };
-        ErrOut { code, message: e.to_string() }
+        ErrOut {
+            code,
+            message: e.to_string(),
+        }
     }
 }
 
 #[tauri::command]
-pub async fn list_archive(state: State<'_, AppState>, path: String, password: Option<String>) -> Result<ac::Listing, ErrOut> {
+pub async fn list_archive(
+    state: State<'_, AppState>,
+    path: String,
+    password: Option<String>,
+) -> Result<ac::Listing, ErrOut> {
     let cancel = state.cancel.clone();
     cancel.store(false, Ordering::Relaxed);
-    tauri::async_runtime::spawn_blocking(move || ac::list(Path::new(&path), password.as_deref().filter(|p| !p.is_empty()), &cancel))
-        .await
-        .map_err(|e| ErrOut { code: "error", message: e.to_string() })?
-        .map_err(ErrOut::from)
+    tauri::async_runtime::spawn_blocking(move || {
+        ac::list(
+            Path::new(&path),
+            password.as_deref().filter(|p| !p.is_empty()),
+            &cancel,
+        )
+    })
+    .await
+    .map_err(|e| ErrOut {
+        code: "error",
+        message: e.to_string(),
+    })?
+    .map_err(ErrOut::from)
 }
 
 #[derive(Serialize, Clone)]
@@ -241,7 +299,15 @@ fn reporter(app: tauri::AppHandle, started: Instant) -> impl FnMut(ac::Progress)
         }
         last = Instant::now();
         let secs = started.elapsed().as_secs_f64().max(0.001);
-        let _ = app.emit("arc-progress", ArcProgress { done: p.done, total: p.total, current: p.current, speed: p.done as f64 / secs });
+        let _ = app.emit(
+            "arc-progress",
+            ArcProgress {
+                done: p.done,
+                total: p.total,
+                current: p.current,
+                speed: p.done as f64 / secs,
+            },
+        );
     }
 }
 
@@ -256,8 +322,19 @@ fn finish(app: &tauri::AppHandle, r: Result<ArcDone, ac::Error>) {
         }
         Err(e) => {
             let o = ErrOut::from(e);
-            let msg = if o.code == "cancelled" { "הפעולה נעצרה. לא נשארו קבצים חלקיים.".to_string() } else { o.message };
-            let _ = app.emit("arc-failed", ArcFail { cancelled: o.code == "cancelled", code: o.code, message: msg });
+            let msg = if o.code == "cancelled" {
+                "הפעולה נעצרה. לא נשארו קבצים חלקיים.".to_string()
+            } else {
+                o.message
+            };
+            let _ = app.emit(
+                "arc-failed",
+                ArcFail {
+                    cancelled: o.code == "cancelled",
+                    code: o.code,
+                    message: msg,
+                },
+            );
         }
     }
 }
@@ -276,7 +353,11 @@ pub struct CreateIn {
 }
 
 #[tauri::command]
-pub fn start_create(app: tauri::AppHandle, state: State<AppState>, opts: CreateIn) -> Result<(), String> {
+pub fn start_create(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    opts: CreateIn,
+) -> Result<(), String> {
     let format = ac::Format::from_id(&opts.format).ok_or("פורמט לא מוכר")?;
     let cancel = begin(&state)?;
     std::thread::spawn(move || {
@@ -293,18 +374,25 @@ pub fn start_create(app: tauri::AppHandle, state: State<AppState>, opts: CreateI
         };
         let mut rep = reporter(app.clone(), started);
         let r = ac::create(&o, &cancel, &mut rep);
-        finish(&app, r.map(|r| ArcDone {
-            kind: "create",
-            name: r.output.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-            output: r.output.to_string_lossy().to_string(),
-            size: r.output_size,
-            input_size: r.input_size,
-            files: r.files,
-            parts: r.parts,
-            skipped_existing: 0,
-            skipped_unsafe: 0,
-            seconds: started.elapsed().as_secs_f64(),
-        }));
+        finish(
+            &app,
+            r.map(|r| ArcDone {
+                kind: "create",
+                name: r
+                    .output
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                output: r.output.to_string_lossy().to_string(),
+                size: r.output_size,
+                input_size: r.input_size,
+                files: r.files,
+                parts: r.parts,
+                skipped_existing: 0,
+                skipped_unsafe: 0,
+                seconds: started.elapsed().as_secs_f64(),
+            }),
+        );
     });
     Ok(())
 }
@@ -320,7 +408,11 @@ pub struct ExtractIn {
 }
 
 #[tauri::command]
-pub fn start_extract(app: tauri::AppHandle, state: State<AppState>, opts: ExtractIn) -> Result<(), String> {
+pub fn start_extract(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    opts: ExtractIn,
+) -> Result<(), String> {
     let cancel = begin(&state)?;
     std::thread::spawn(move || {
         let started = Instant::now();
@@ -333,41 +425,75 @@ pub fn start_extract(app: tauri::AppHandle, state: State<AppState>, opts: Extrac
         };
         let mut rep = reporter(app.clone(), started);
         let r = ac::extract(&o, &cancel, &mut rep);
-        finish(&app, r.map(|r| ArcDone {
-            kind: "extract",
-            name: Path::new(&opts.dest).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-            output: opts.dest.clone(),
-            size: r.bytes,
-            input_size: 0,
-            files: r.files,
-            parts: 0,
-            skipped_existing: r.skipped_existing,
-            skipped_unsafe: r.skipped_unsafe,
-            seconds: started.elapsed().as_secs_f64(),
-        }));
+        finish(
+            &app,
+            r.map(|r| ArcDone {
+                kind: "extract",
+                name: Path::new(&opts.dest)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                output: opts.dest.clone(),
+                size: r.bytes,
+                input_size: 0,
+                files: r.files,
+                parts: 0,
+                skipped_existing: r.skipped_existing,
+                skipped_unsafe: r.skipped_unsafe,
+                seconds: started.elapsed().as_secs_f64(),
+            }),
+        );
     });
     Ok(())
 }
 
 #[tauri::command]
-pub fn start_test(app: tauri::AppHandle, state: State<AppState>, archive: String, password: Option<String>) -> Result<(), String> {
+pub fn start_test(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    archive: String,
+    password: Option<String>,
+) -> Result<(), String> {
     let cancel = begin(&state)?;
     std::thread::spawn(move || {
         let started = Instant::now();
         let mut rep = reporter(app.clone(), started);
-        let r = ac::test(Path::new(&archive), password.as_deref().filter(|p| !p.is_empty()), &cancel, &mut rep);
-        finish(&app, r.map(|r| ArcDone {
-            kind: "test",
-            name: Path::new(&archive).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-            output: archive.clone(),
-            size: r.bytes,
-            input_size: 0,
-            files: r.files,
-            parts: 0,
-            skipped_existing: 0,
-            skipped_unsafe: 0,
-            seconds: started.elapsed().as_secs_f64(),
-        }));
+        let r = ac::test(
+            Path::new(&archive),
+            password.as_deref().filter(|p| !p.is_empty()),
+            &cancel,
+            &mut rep,
+        );
+        finish(
+            &app,
+            r.map(|r| ArcDone {
+                kind: "test",
+                name: Path::new(&archive)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                output: archive.clone(),
+                size: r.bytes,
+                input_size: 0,
+                files: r.files,
+                parts: 0,
+                skipped_existing: 0,
+                skipped_unsafe: 0,
+                seconds: started.elapsed().as_secs_f64(),
+            }),
+        );
     });
     Ok(())
+}
+
+/// מקום פנוי בתיקייה, או באב-קדמון הקיים הקרוב ביותר אם התיקייה עוד לא קיימת
+#[tauri::command]
+pub fn arc_free(dir: String) -> Option<u64> {
+    let mut p = PathBuf::from(dir);
+    while !p.exists() {
+        if !p.pop() {
+            return None;
+        }
+    }
+    crate::core::free_space(&p)
 }

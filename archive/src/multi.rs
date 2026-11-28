@@ -20,7 +20,11 @@ impl MultiFile {
             files.push((f, off, len));
             off += len;
         }
-        Ok(MultiFile { files, total: off, pos: 0 })
+        Ok(MultiFile {
+            files,
+            total: off,
+            pos: 0,
+        })
     }
 }
 
@@ -29,7 +33,9 @@ impl Read for MultiFile {
         if self.pos >= self.total || buf.is_empty() {
             return Ok(0);
         }
-        let idx = self.files.partition_point(|(_, start, len)| start + len <= self.pos);
+        let idx = self
+            .files
+            .partition_point(|(_, start, len)| start + len <= self.pos);
         let (f, start, len) = &mut self.files[idx];
         let inner = self.pos - *start;
         f.seek(SeekFrom::Start(inner))?;
@@ -48,7 +54,10 @@ impl Seek for MultiFile {
             SeekFrom::Current(d) => self.pos as i128 + d as i128,
         };
         if np < 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "seek before start"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "seek before start",
+            ));
         }
         self.pos = np as u64;
         Ok(self.pos)

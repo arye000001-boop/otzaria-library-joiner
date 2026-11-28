@@ -13,7 +13,13 @@ pub fn decode_legacy_name(raw: &[u8]) -> (String, bool) {
         // DOS עברית (CP862): 0x80-0x9A הן האותיות א-ת
         let s: String = raw
             .iter()
-            .map(|&b| if (0x80..=0x9A).contains(&b) { char::from_u32(0x05D0 + (b - 0x80) as u32).unwrap() } else { b as char })
+            .map(|&b| {
+                if (0x80..=0x9A).contains(&b) {
+                    char::from_u32(0x05D0 + (b - 0x80) as u32).unwrap()
+                } else {
+                    b as char
+                }
+            })
             .collect();
         return (s, true);
     }
