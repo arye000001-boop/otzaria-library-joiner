@@ -1,0 +1,19 @@
+name: debug-win
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: 1.100.0
+      - name: Tests with annotations
+        shell: bash
+        run: |
+          set +e
+          cargo test --locked -p archive-core --release > out.txt 2>&1
+          echo "exit=$?"
+          grep -n -E "panicked at|^test .*FAILED|^failures:|mismatch|left:|right:|Msg\(|expected|7z failed" out.txt | head -25 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
+          which 7z tar python3 python zip zstd || true
+          echo "::notice::tools: $(which 7z tar python3 python zip zstd 2>&1 | tr '\n' ' ')"
