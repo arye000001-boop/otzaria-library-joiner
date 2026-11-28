@@ -46,15 +46,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --release -- -D warnings
 
       - name: Tests (core)
-        shell: bash
-        run: |
-          set +e
-          cargo test --locked -p joiner-core -p archive-core --release > out.txt 2>&1
-          code=$?
-          grep -A4 'interop.rs:240' out.txt | head -8 | while IFS= read -r l; do echo "::error::${l:0:1500}"; done
-          grep -n "^test .*FAILED" out.txt | while IFS= read -r l; do echo "::error::${l}"; done
-          echo "::notice::tools: $(which 7z tar python3 python zip zstd 2>&1 | tr '\n' ' ')"
-          exit $code
+        run: cargo test --locked -p joiner-core -p archive-core --release
 
       - name: Build portable exe
         run: cargo build --locked --release -p otzaria-joiner --features custom-protocol

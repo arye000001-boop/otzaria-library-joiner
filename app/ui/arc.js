@@ -188,6 +188,9 @@ async function renderOpts() {
     const eye = el("button", "xbtn eye", A.showPw ? "הסתר" : "הצג"); eye.title = "הצגה או הסתרה"; eye.onclick = () => { A.showPw = !A.showPw; paintPw(); };
     row.append(inp, eye); pwBox.append(row);
     pw2Box = el("div", "field"); pwBox.append(pw2Box); paintPw2();
+    const warn = el("div", "hintline", "סיסמה בעברית עלולה לא להיפתח בתוכנות אחרות (במיוחד zip ב-Windows). לתאימות מרבית מומלצות אותיות לועזיות וספרות.");
+    const upd = () => (warn.hidden = !/[^\x00-\x7f]/.test(A.pw));
+    inp.addEventListener("input", upd); pwBox.append(warn); upd();
     if (A.fmt === "zip") pwBox.append(el("div", "hintline", `קובץ zip מוצפן נפתח ב-${iso("7-Zip")} ובכלי הזה, אבל לא בסייר הקבצים של Windows.`));
   };
   let pw2Box;
