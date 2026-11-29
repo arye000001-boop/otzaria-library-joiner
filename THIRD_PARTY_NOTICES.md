@@ -8,3 +8,4 @@
 | Tauri, WebView2 | מעטפת האפליקציה | MIT / Apache-2.0 |
 
 הגופן Segoe UI אינו נכלל; הוא נטען ממערכת Windows בזמן ההרצה.
+| zip, sevenz-rust2, tar, flate2, encoding_rs, walkdir | פורמטי ארכיון | MIT / Apache-2.0 |

@@ -1,10 +1,10 @@
 [workspace]
-members = ["core", "app"]
+members = ["core", "archive", "app"]
 resolver = "2"
 
 # גרסה אחת לכל הפרויקט: משנים כאן בלבד
 [workspace.package]
-version = "1.4.1"
+version = "1.5.0"
 
 [profile.release]
 opt-level = "s"
@@ -21,6 +21,8 @@ opt-level = 3
 [profile.release.package.zstd-safe]
 opt-level = 3
 [profile.release.package.zstd]
+opt-level = 3
+[profile.release.package.archive-core]
 opt-level = 3
 [profile.release.package.sha2]
 opt-level = 3

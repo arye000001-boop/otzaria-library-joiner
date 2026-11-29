@@ -42,10 +42,13 @@ function card({ icon, label, value, sub, side, ltrValue, cls, mark }) {
 function stepLabel(n, total) { return `שלב ${n} מתוך ${total}`; }
 function show(id) {
   document.querySelectorAll(".screen").forEach((s) => (s.hidden = s.id !== id));
-  const total = S.mode === "join" ? 4 : 3;
-  const map = S.mode === "join"
-    ? { "s-pick": 1, "s-action": 2, "s-ready": 3, "s-progress": 4 }
-    : { "s-cpick": 1, "s-ready": 2, "s-progress": 3 };
+  const MAPS = {
+    join: { "s-pick": 1, "s-action": 2, "s-ready": 3, "s-progress": 4 },
+    create: { "s-c-files": 1, "s-c-format": 2, "s-c-opts": 3, "s-c-ready": 4, "s-a-progress": 5 },
+    open: { "s-o-pick": 1, "s-o-list": 2, "s-o-dest": 3, "s-a-progress": 4 },
+  };
+  const map = MAPS[S.mode] || MAPS.join;
+  const total = Math.max(...Object.values(map));
   const step = map[id];
   document.querySelectorAll(`#${id} .dots`).forEach((d) => {
     d.textContent = "";
@@ -127,19 +130,6 @@ function renderActions() {
 }
 $("action-next").onclick = () => renderReady();
 
-// ---------- דחיסה: בחירה ----------
-$("go-compress").onclick = () => { S.mode = "compress"; S.file = null; renderCFile(); show("s-cpick"); };
-function renderCFile() {
-  const box = $("cfile"); box.textContent = "";
-  $("cpick-next").disabled = !S.file;
-  if (!S.file) box.append(card({ icon: IC.warn, value: "עדיין לא נבחר קובץ" }));
-  else box.append(card({ icon: IC.archive, value: S.file.name, ltrValue: true, sub: human(S.file.size), cls: "sel", mark: true }));
-  const b = el("button", "btn tonal wide", S.file ? "בחירת קובץ אחר…" : "בחירת קובץ…");
-  b.onclick = async () => { const f = await invoke("pick_file"); if (f) { S.file = f; renderCFile(); } };
-  box.append(b);
-}
-$("cpick-next").onclick = () => renderReady();
-
 // ---------- מוכנים ----------
 function addDelCheck(box, enabled) {
   if (!enabled) return;
@@ -152,12 +142,12 @@ async function renderReady() {
   const alert = el("div", "alert"); alert.hidden = true;
   let canStart = true, need;
   // שם הקובץ שייווצר, ומצב תיקיית הפלט הנוכחית (היא יכולה להשתנות בין פעם לפעם)
-  const outName = S.mode === "join" ? (S.action === "extract" ? S.set.extractName : S.set.archive) : S.file.name + ".zst";
+  const outName = S.action === "extract" ? S.set.extractName : S.set.archive;
   let info;
   try { info = await invoke("out_info", { names: [outName] }); } catch (e) { return fail(String(e)); }
   const { free, outDir } = info;
   S.overwrite = info.exists[0];
-  if (S.mode === "join") {
+  {
     const s = S.set, ex = S.action === "extract";
     need = (ex ? (s.contentSize || s.total * 4) : s.total) + (64 << 20);
     $("ready-title").textContent = ex ? "מוכנים לחלץ" : "מוכנים להרכיב";
@@ -171,16 +161,6 @@ async function renderReady() {
     else if (!s.hasManifest) note(alert, `לא נמצא קובץ מניפסט, ה${ex ? "חילוץ" : "הרכבה"} יתבצע בלי אימות מול המניפסט. מומלץ לשים אותו ליד החלקים.`, true);
     S.delAfter = false; addDelCheck(box, s.hasManifest);
     $("start").textContent = ex ? "התחל חילוץ" : "התחל הרכבה";
-  } else {
-    const f = S.file; need = f.size + (64 << 20);
-    $("ready-title").textContent = "מוכנים לדחוס";
-    $("ready-hint").textContent = "הדחיסה זהה לבניית הספרייה: zstd ברמה 19.";
-    box.append(card({ icon: IC.archive, label: "קובץ מקור", value: f.name, ltrValue: true, sub: human(f.size) }));
-    box.append(card({ icon: IC.parts, label: "ייווצר", value: f.name + ".zst", ltrValue: true }));
-    box.append(card({ icon: IC.options, label: "דחיסה", value: "zstd רמה 19 · חלון 8MB · סכום ביקורת" }));
-    if (S.overwrite) note(alert, `הקובץ ${f.name}.zst כבר קיים בתיקייה ויוחלף.`, true);
-    S.delAfter = false;
-    $("start").textContent = "התחל דחיסה";
   }
   box.append(card({ icon: IC.folder, label: "תיקיית הפלט", value: outDir, ltrValue: true,
     sub: free != null ? `מקום פנוי: ${human(free)}` : null }));
@@ -204,24 +184,21 @@ async function renderReady() {
   show("s-ready");
 }
 function note(a, text, warn) { a.textContent = text; a.hidden = false; a.className = "alert" + (warn ? " warn" : ""); }
-$("ready-back").onclick = () => show(S.mode === "join" ? "s-action" : "s-cpick");
+$("ready-back").onclick = () => show("s-action");
 
 // ---------- ריצה ----------
 $("start").onclick = async () => {
   $("pct").textContent = "0%"; $("bar-fill").style.width = "0%";
   $("prog-meta").textContent = ""; $("prog-size").textContent = ""; $("prog-speed").textContent = "";
   $("stop").disabled = false;
-  if (S.mode === "join" && S.action === "extract") {
+  if (S.action === "extract") {
     $("prog-title").textContent = "מחלץ את הספרייה…"; $("prog-sub").textContent = "מחבר ופותח בבת אחת, בלי קובץ ביניים.";
-  } else if (S.mode === "join") {
-    $("prog-title").textContent = "מרכיב את הספרייה…"; $("prog-sub").textContent = "אפשר לעצור בכל רגע, לא יישאר קובץ חלקי.";
   } else {
-    $("prog-title").textContent = "דוחס את הקובץ…"; $("prog-sub").textContent = "רמה 19 איטית בכוונה, כדי להגיע לאותו גודל כמו הספרייה.";
+    $("prog-title").textContent = "מרכיב את הספרייה…"; $("prog-sub").textContent = "אפשר לעצור בכל רגע, לא יישאר קובץ חלקי.";
   }
   show("s-progress");
   try {
-    if (S.mode === "join") await invoke("start_join", { dir: S.set.dir, archive: S.set.archive, overwrite: S.overwrite, action: S.action });
-    else await invoke("start_compress", { path: S.file.path, overwrite: S.overwrite });
+    await invoke("start_join", { dir: S.set.dir, archive: S.set.archive, overwrite: S.overwrite, action: S.action });
   } catch (e) { fail(String(e)); }
 };
 $("stop").onclick = () => { $("stop").disabled = true; invoke("cancel"); };
@@ -240,21 +217,17 @@ listen("finished", async (ev) => {
   const d = (S.done = ev.payload);
   const box = $("done-cards"); box.textContent = "";
   box.append(card({ icon: IC.archive, label: "קובץ", value: d.name, ltrValue: true }));
-  if (d.kind === "join" || d.kind === "extract") {
-    box.append(card({ icon: IC.parts, label: "גודל", value: human(d.size) }));
-    box.append(card({ icon: IC.check, label: "אימות", value: d.verified ? "אומת מול המניפסט ✓" : "לא אומת (אין מניפסט)", sub: d.sha256 ? "\u2066SHA-256: " + d.sha256.slice(0, 16) + "…\u2069" : null }));
-  } else {
-    box.append(card({ icon: IC.parts, label: "גודל", value: `${human(d.inputSize)} ← ${human(d.size)}` }));
-  }
+  box.append(card({ icon: IC.parts, label: "גודל", value: human(d.size) }));
+  box.append(card({ icon: IC.check, label: "אימות", value: d.verified ? "אומת מול המניפסט ✓" : "לא אומת (אין מניפסט)", sub: d.sha256 ? "\u2066SHA-256: " + d.sha256.slice(0, 16) + "…\u2069" : null }));
   box.append(card({ icon: IC.sync, label: "משך הפעולה", value: dur(d.seconds) }));
-  if (d.partsDeletable && S.mode === "join") {
+  if (d.partsDeletable) {
     const b = el("button", "btn tonal wide", d.kind === "extract" ? "מחק את החלקים (נשמר רק קובץ ה-DB)" : "מחק את החלקים (נשמר רק הקובץ המורכב)");
     b.id = "del-now";
     b.onclick = () => { if (b.dataset.armed) return deleteParts(); b.dataset.armed = "1"; b.textContent = "לחץ שוב לאישור המחיקה"; };
     box.append(b);
   }
   show("s-done");
-  if (S.mode === "join" && d.partsDeletable && S.delAfter) await deleteParts();
+  if (d.partsDeletable && S.delAfter) await deleteParts();
 });
 listen("failed", (ev) => {
   const { cancelled, message } = ev.payload;
@@ -272,5 +245,5 @@ async function deleteParts() {
 }
 $("reveal").onclick = () => S.done && invoke("reveal", { path: S.done.output });
 $("finish").onclick = () => win.close();
-$("retry").onclick = () => ((S.mode === "join" ? S.set : S.file) ? renderReady() : show("s-welcome"));
+$("retry").onclick = () => (S.set ? renderReady() : show("s-welcome"));
 $("err-close").onclick = () => show("s-welcome");

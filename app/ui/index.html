@@ -21,9 +21,9 @@
     <section class="screen hero" id="s-welcome">
       <img src="logo.webp" alt="">
       <div class="title"><h1>מרכיב הספרייה של אוצריא</h1><p>ספרייה תורנית חינמית</p></div>
-      <p class="note">הכלי מחבר את חלקי הספרייה (<span class="ltr">part-000, part-001…</span>) לקובץ אחד ומאמת אותו. הוא לא מתקין ולא מוריד, וכותב רק לתיקיית הפלט (כברירת מחדל, התיקייה שבה הוא רץ).</p>
-      <div class="go"><button class="btn primary wide" id="go-join">בואו נתחיל</button></div>
-      <div class="go2"><button class="btn link" id="go-compress">דחיסת קובץ לפורמט הספרייה (zstd)</button></div>
+      <p class="note">אפשר להרכיב חלקי ספרייה לקובץ אחד, וגם לדחוס ולפתוח קבצים וארכיונים. הכל במחשב שלך, בלי התקנה.</p>
+      <div class="go"><button class="btn primary wide" id="go-join">הרכבת חלקי ספרייה</button></div>
+      <div class="go2"><button class="btn tonal wide" id="go-tools">דחיסה ופתיחה של קבצים</button></div>
     </section>
 
     <!-- בחירת קבוצה -->
@@ -44,16 +44,6 @@
         <div class="body scroll" id="action-list"></div>
       </div>
       <div class="footer"><button class="btn ghost" data-back="s-pick">חזרה</button><button class="btn primary" id="action-next">המשך</button></div>
-    </section>
-
-    <!-- בחירת קובץ לדחיסה -->
-    <section class="screen" id="s-cpick" hidden>
-      <div class="inner">
-        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
-        <div class="hdr"><h2>איזה קובץ לדחוס?</h2><p class="desc">הקובץ יידחס ל-<span class="ltr">.zst</span> כמו בבניית הספרייה.</p></div>
-        <div class="body" id="cfile"></div>
-      </div>
-      <div class="footer"><button class="btn ghost" data-back="s-welcome">חזרה</button><button class="btn primary" id="cpick-next" disabled>המשך</button></div>
     </section>
 
     <!-- מוכנים -->
@@ -95,8 +85,109 @@
       <p class="err-body" id="err-msg"></p>
       <div class="footer stack"><button class="btn primary wide" id="retry">נסה שוב</button><button class="btn ghost wide" id="err-close">סגור</button></div>
     </section>
+
+    <!-- ===== דחיסה ופתיחה ===== -->
+    <section class="screen" id="s-hub" hidden>
+      <div class="inner">
+        <div class="steps"></div>
+        <div class="hdr"><h2>מה תרצה לעשות?</h2><p class="desc">בחר פעולה. אפשר גם לגרור קבצים לחלון.</p></div>
+        <div class="body" id="hub-list"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-welcome">חזרה</button><button class="btn primary" id="hub-next">המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-c-files" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>מה לדחוס?</h2><p class="desc">הוסף קבצים ותיקיות, או גרור אותם לכאן.</p></div>
+        <div class="body scroll" id="c-items"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-hub">חזרה</button><button class="btn primary" id="c-files-next" disabled>המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-c-format" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>באיזה פורמט?</h2><p class="desc">הפורמט קובע עם מה אפשר יהיה לפתוח את הקובץ.</p></div>
+        <div class="body scroll" id="c-formats"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-c-files">חזרה</button><button class="btn primary" id="c-format-next">המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-c-opts" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>הגדרות הדחיסה</h2></div>
+        <div class="body scroll" id="c-opts"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-c-format">חזרה</button><button class="btn primary" id="c-opts-next">המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-c-ready" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>מוכנים לדחוס</h2><p class="desc">בדוק שהכל נראה כמו שצריך ולחץ על התחל.</p></div>
+        <div class="body scroll" id="c-ready"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-c-opts">חזרה</button><button class="btn primary" id="c-start">התחל דחיסה</button></div>
+    </section>
+
+    <section class="screen" id="s-o-pick" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>איזה ארכיון לפתוח?</h2><p class="desc">נתמכים: zip, 7z, tar.gz, tar.zst, zst, או חלקי ספרייה (<span class="ltr">part-000</span>).</p></div>
+        <div class="body scroll" id="o-pick"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-hub">חזרה</button><button class="btn primary" id="o-pick-next" disabled>המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-o-list" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>מה לחלץ?</h2><p class="desc" id="o-list-desc"></p></div>
+        <div class="body" id="o-list"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-o-pick">חזרה</button><button class="btn primary" id="o-list-next">המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-o-dest" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>לאן לחלץ?</h2><p class="desc" id="o-dest-desc"></p></div>
+        <div class="body scroll" id="o-dest"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-o-list">חזרה</button><button class="btn primary" id="o-extract">חלץ</button></div>
+    </section>
+
+    <section class="screen" id="s-a-progress" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2 id="a-prog-title">מעבד…</h2><p class="desc" id="a-prog-sub"></p></div>
+      </div>
+      <div class="pct" id="a-pct">0%</div>
+      <p class="cap" id="a-prog-meta"></p>
+      <div class="bar"><div id="a-bar-fill"></div></div>
+      <p class="speed" id="a-prog-speed"></p>
+      <p class="bytes" id="a-prog-size"></p>
+      <div class="footer" style="justify-content:flex-end"><button class="btn tonal" id="a-stop">עצור</button></div>
+    </section>
+
+    <section class="screen" id="s-a-done" hidden>
+      <div class="badge"><i class="fi fif">&#xF295;</i></div>
+      <div class="fin-title" id="a-done-title">הכל מוכן</div>
+      <div class="fin-body" id="a-done-cards"></div>
+      <div class="footer stack"><button class="btn primary wide" id="a-reveal">הצג בתיקייה</button><button class="btn ghost wide" id="a-finish">סיום</button></div>
+    </section>
+
+    <section class="screen" id="s-a-error" hidden>
+      <div class="badge bad" id="a-err-badge"><i class="fi">&#xF86A;</i></div>
+      <div class="fin-title" id="a-err-title">משהו השתבש</div>
+      <p class="err-body" id="a-err-msg"></p>
+      <div class="footer stack"><button class="btn primary wide" id="a-retry">נסה שוב</button><button class="btn ghost wide" id="a-err-close">סגור</button></div>
+    </section>
   </main>
 </div>
 <script src="app.js"></script>
+<script src="arc.js"></script>
 </body>
 </html>

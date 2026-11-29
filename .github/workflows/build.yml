@@ -11,6 +11,21 @@ permissions:
   contents: write
 
 jobs:
+  # בדיקות תאימות מלאות מול כלים אמיתיים (7-Zip, zip, tar, zstd): ארכיון שנוצר אצלנו נפתח אצלם ולהפך.
+  # הכלים האלה אינם מותקנים כברירת מחדל ב-Windows, ולכן הבדיקות האלה רצות כאן.
+  interop-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branch stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install reference tools
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full zip unzip zstd python3
+      - name: Interop tests
+        run: cargo test --locked -p archive-core -p joiner-core --release
+
   windows:
     runs-on: windows-latest
     steps:
@@ -31,7 +46,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --release -- -D warnings
 
       - name: Tests (core)
-        run: cargo test --locked -p joiner-core --release
+        run: cargo test --locked -p joiner-core -p archive-core --release
 
       - name: Build portable exe
         run: cargo build --locked --release -p otzaria-joiner --features custom-protocol

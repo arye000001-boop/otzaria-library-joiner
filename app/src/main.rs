@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod arc;
+
 use joiner_core as core;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -9,16 +11,16 @@ use std::time::Instant;
 use tauri::{Emitter, Manager, State};
 
 /// התיקייה שבה הקובץ רץ. זו התיקייה היחידה שהכלי כותב אליה.
-fn exe_dir() -> PathBuf {
+pub(crate) fn exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-struct AppState {
-    cancel: Arc<AtomicBool>,
-    busy: Mutex<bool>,
+pub(crate) struct AppState {
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) busy: Mutex<bool>,
     /// תיקיית הפלט. ברירת המחדל היא התיקייה שבה הקובץ רץ, והמשתמש יכול לבחור אחרת.
     out_dir: Mutex<PathBuf>,
 }
@@ -507,7 +509,21 @@ fn main() {
             cancel,
             delete_parts,
             reveal,
-            app_info
+            app_info,
+            arc::describe_paths,
+            arc::pick_files,
+            arc::pick_dirs,
+            arc::pick_archive,
+            arc::arc_pick_dest,
+            arc::arc_levels,
+            arc::suggest_create,
+            arc::suggest_extract,
+            arc::arc_exists,
+            arc::arc_free,
+            arc::list_archive,
+            arc::start_create,
+            arc::start_extract,
+            arc::start_test
         ])
         .setup(move |app| {
             let _ = std::fs::create_dir_all(&data_dir);
