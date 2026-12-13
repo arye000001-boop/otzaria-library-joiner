@@ -21,9 +21,10 @@
     <section class="screen hero" id="s-welcome">
       <img src="logo.webp" alt="">
       <div class="title"><h1>מרכיב הספרייה של אוצריא</h1><p>ספרייה תורנית חינמית</p></div>
-      <p class="note">אפשר להרכיב חלקי ספרייה לקובץ אחד, וגם לדחוס ולפתוח קבצים וארכיונים. הכל במחשב שלך, בלי התקנה.</p>
+      <p class="note">הרכבת חלקי הספרייה, דחיסה ופתיחה של קבצים, וניהול מסד הנתונים: עיון, חילוץ והסרה של ספרים. הכל במחשב שלך, בלי התקנה.</p>
       <div class="go"><button class="btn primary wide" id="go-join">הרכבת חלקי ספרייה</button></div>
       <div class="go2"><button class="btn tonal wide" id="go-tools">דחיסה ופתיחה של קבצים</button></div>
+      <div class="go3"><button class="btn tonal wide" id="go-db">ניהול מסד הנתונים</button></div>
     </section>
 
     <!-- בחירת קבוצה -->
@@ -185,9 +186,76 @@
       <p class="err-body" id="a-err-msg"></p>
       <div class="footer stack"><button class="btn primary wide" id="a-retry">נסה שוב</button><button class="btn ghost wide" id="a-err-close">סגור</button></div>
     </section>
+
+    <!-- ===== ניהול מסד הנתונים ===== -->
+    <section class="screen" id="s-d-pick" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>איזה מסד נתונים?</h2><p class="desc">בחר את קובץ ה-DB של ספריית אוצריא. אפשר גם לגרור אותו לחלון.</p></div>
+        <div class="body scroll" id="d-pick"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-welcome">חזרה</button><button class="btn primary" id="d-pick-next" disabled>המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-d-tree" hidden>
+      <div class="inner col">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>מה לבחור?</h2><p class="desc" id="d-tree-desc"></p></div>
+        <div class="tools"><input class="input" id="d-search" placeholder="חיפוש ספר לפי שם…" autocomplete="off" spellcheck="false"></div>
+        <div class="tree" id="d-tree"></div>
+        <div class="selbar" id="d-selbar">לא נבחר דבר</div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-d-pick">חזרה</button><button class="btn primary" id="d-tree-next" disabled>המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-d-action" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>מה לעשות עם הנבחרים?</h2><p class="desc" id="d-action-desc"></p></div>
+        <div class="body scroll" id="d-action"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-d-tree">חזרה</button><button class="btn primary" id="d-action-next">המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-d-ready" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2 id="d-ready-title">מוכנים</h2><p class="desc" id="d-ready-desc"></p></div>
+        <div class="body scroll" id="d-ready"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-d-action">חזרה</button><button class="btn primary" id="d-start">התחל</button></div>
+    </section>
+
+    <section class="screen" id="s-d-progress" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2 id="d-prog-title">מעבד…</h2><p class="desc" id="d-prog-sub"></p></div>
+      </div>
+      <div class="pct" id="d-pct">0%</div>
+      <p class="cap" id="d-prog-meta"></p>
+      <div class="bar" id="d-bar"><div id="d-bar-fill"></div></div>
+      <p class="speed" id="d-prog-speed"></p>
+      <p class="bytes" id="d-prog-size"></p>
+      <div class="footer" style="justify-content:flex-end"><button class="btn tonal" id="d-stop">עצור</button></div>
+    </section>
+
+    <section class="screen" id="s-d-done" hidden>
+      <div class="badge"><i class="fi fif">&#xF295;</i></div>
+      <div class="fin-title" id="d-done-title">הכל מוכן</div>
+      <div class="fin-body" id="d-done-cards"></div>
+      <div class="footer stack"><button class="btn primary wide" id="d-reveal">הצג בתיקייה</button><button class="btn ghost wide" id="d-finish">סיום</button></div>
+    </section>
+
+    <section class="screen" id="s-d-error" hidden>
+      <div class="badge bad" id="d-err-badge"><i class="fi">&#xF86A;</i></div>
+      <div class="fin-title" id="d-err-title">משהו השתבש</div>
+      <p class="err-body" id="d-err-msg"></p>
+      <div class="footer stack"><button class="btn primary wide" id="d-retry">נסה שוב</button><button class="btn ghost wide" id="d-err-close">סגור</button></div>
+    </section>
   </main>
 </div>
 <script src="app.js"></script>
 <script src="arc.js"></script>
+<script src="db.js"></script>
 </body>
 </html>

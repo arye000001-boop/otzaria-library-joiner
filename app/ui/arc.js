@@ -102,6 +102,7 @@ listen("tauri://drag-drop", async (ev) => {
   const id = cur ? cur.id : "";
   if (id === "s-c-files") return addPaths(paths);
   if (id === "s-o-pick") return chooseArchive(paths[0]);
+  if (paths.length === 1 && /\.(db|sqlite)$/i.test(paths[0]) && ["s-welcome", "s-hub", "s-d-pick"].includes(id)) { startDbFlow(); return chooseDb(paths[0]); }
   if (id === "s-welcome" || id === "s-hub") {
     if (paths.length === 1 && ARCHIVE_RE.test(paths[0])) { startOpenFlow(); return chooseArchive(paths[0]); }
     startCreateFlow(); return addPaths(paths);
@@ -320,7 +321,7 @@ function renderEntries() {
   l.entries.forEach((e) => {
     const r = el("label", "entry"); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = A.sel.has(e.name);
     cb.onchange = () => { cb.checked ? A.sel.add(e.name) : A.sel.delete(e.name); all.checked = A.sel.size === l.entries.length; updateNext(); };
-    const nm = el("span", "nm", fmtName(e.name + (e.isDir && !e.name.endsWith("/") ? "/" : ""))); nm.title = e.name;
+    const nm = nameNode(e.name + (e.isDir && !e.name.endsWith("/") ? "/" : ""));
     r.append(cb, nm, el("span", "sz", e.isDir ? "" : human(e.size))); wrap.append(r); rows.push([cb, e]);
   });
   all.onchange = () => { rows.forEach(([cb, e]) => { cb.checked = all.checked; all.checked ? A.sel.add(e.name) : A.sel.delete(e.name); }); updateNext(); };

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod arc;
+mod dbtool;
 
 use joiner_core as core;
 use serde::Serialize;
@@ -523,7 +524,18 @@ fn main() {
             arc::list_archive,
             arc::start_create,
             arc::start_extract,
-            arc::start_test
+            arc::start_test,
+            dbtool::db_scan,
+            dbtool::db_pick_file,
+            dbtool::db_open,
+            dbtool::db_tree,
+            dbtool::db_search,
+            dbtool::db_summary,
+            dbtool::db_suggest,
+            dbtool::db_exists,
+            dbtool::db_cancel,
+            dbtool::db_start_export,
+            dbtool::db_start_remove
         ])
         .setup(move |app| {
             let _ = std::fs::create_dir_all(&data_dir);
