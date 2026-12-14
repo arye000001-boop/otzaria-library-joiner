@@ -23,6 +23,75 @@ function dur(sec) {
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function ltr(text) { const s = el("span", "ltr", text); return s; }
+
+// ---- נתיבים ארוכים: קיצור באמצע כמו בתוכנות מקצועיות (הנתיב המלא ב-tooltip) ----
+function pathNode(text) {
+  const n = el("span", "path", text);
+  n.dataset.full = text; n.title = text;
+  return n;
+}
+let _fitCtx = null;
+function measure(el0, text) {
+  if (!_fitCtx) _fitCtx = document.createElement("canvas").getContext("2d");
+  const cs = getComputedStyle(el0);
+  _fitCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  return _fitCtx.measureText(text).width;
+}
+function shortenPath(el0, full, maxW) {
+  if (measure(el0, full) <= maxW) return full;
+  const sep = full.includes("\\") ? "\\" : "/";
+  const parts = full.split(/[\\/]/);
+  const root = parts[0] === "" ? sep : parts[0] + sep; // "C:\\" או "/"
+  const rest = parts.slice(parts[0] === "" ? 1 : 1).filter((x) => x !== "");
+  // כמה שיותר מקטעים מהסוף, אחרי root + "…"
+  for (let k = Math.min(rest.length, 8); k >= 1; k--) {
+    const cand = (rest.length > k ? root + "…" + sep : root) + rest.slice(rest.length - k).join(sep);
+    if (measure(el0, cand) <= maxW) return cand;
+  }
+  // גם המקטע האחרון ארוך מדי: קיצור באמצע שומר על הסיומת
+  const last = rest.length ? rest[rest.length - 1] : full;
+  const tailKeep = Math.min(14, Math.max(4, Math.floor(last.length / 3)));
+  let head = Math.max(2, last.length - tailKeep - 1);
+  while (head > 1) {
+    const cand = last.slice(0, head) + "…" + last.slice(last.length - tailKeep);
+    if (measure(el0, cand) <= maxW) return cand;
+    head--;
+  }
+  return "…" + last.slice(Math.max(0, last.length - 8));
+}
+function fitPaths() {
+  document.querySelectorAll(".path[data-full]").forEach((n) => {
+    if (!n.offsetParent) return;
+    const full = n.dataset.full;
+    n.textContent = shortenPath(n, full, n.clientWidth - 1);
+  });
+}
+let _fitQueued = false;
+new MutationObserver(() => {
+  if (_fitQueued) return;
+  _fitQueued = true;
+  requestAnimationFrame(() => { _fitQueued = false; fitPaths(); });
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+
+// ---- שם קובץ או נתיב ברשימה עברית ----
+// כל מקטע בנפרד: מקטע בלי עברית נשאר משמאל לימין ("photo.jpg"), ובמקטע עברי הסיומת הלועזית היא יחידה אחת (".txt") צמודה לשם.
+const HE = /[\u0590-\u05FF]/;
+function nameNode(name) {
+  const wrap = el("span", "nm"); wrap.title = name;
+  if (!HE.test(name)) { const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = name; wrap.append(b); return wrap; } // בלי עברית: הכל משמאל לימין
+  const segs = name.split("/");
+  segs.forEach((seg, i) => {
+    if (i > 0) wrap.append(document.createTextNode("/"));
+    if (!seg) return;
+    if (!HE.test(seg)) { const b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = seg; wrap.append(b); return; }
+    const m = seg.match(/^(.*?)(\.[A-Za-z0-9_-]{1,10})$/);
+    if (!m || !m[1]) { const b = document.createElement("bdi"); b.textContent = seg; wrap.append(b); return; }
+    const base = document.createElement("bdi"); base.textContent = m[1];
+    const ext = document.createElement("bdi"); ext.dir = "ltr"; ext.className = "ext"; ext.textContent = m[2];
+    wrap.append(base, ext);
+  });
+  return wrap;
+}
 // קודי הגליפים בפונט Fluent System Icons (תת-קבוצה)
 const IC = { archive: 0xf436, parts: 0xf4d3, folder: 0xf42f, options: 0xf588, sync: 0xf191, box: 0xe1bc, warn: 0xf86a, check: 0xf295 };
 function glyph(code, filled) { const i = el("i", "fi" + (filled ? " fif" : ""), String.fromCodePoint(code)); return i; }
@@ -33,7 +102,7 @@ function card({ icon, label, value, sub, side, ltrValue, cls, mark }) {
   const tile = el("div", "tile"); tile.append(glyph(icon || IC.archive, icon === IC.check)); c.append(tile);
   const ct = el("div", "ct");
   if (label) ct.append(el("div", "l", label));
-  const v = el("div", "v"); if (ltrValue) v.append(ltr(value)); else v.textContent = value; ct.append(v);
+  const v = el("div", "v"); if (ltrValue) v.append(pathNode(value)); else v.textContent = value; ct.append(v);
   if (sub) { const sd = el("div", "s"); (Array.isArray(sub) ? sub : [sub]).forEach((p) => sd.append(typeof p === "string" ? document.createTextNode(p) : ltr(p.n))); ct.append(sd); }
   if (side) ct.append(el("div", "f", side));
   c.append(ct);
@@ -46,6 +115,7 @@ function show(id) {
     join: { "s-pick": 1, "s-action": 2, "s-ready": 3, "s-progress": 4 },
     create: { "s-c-files": 1, "s-c-format": 2, "s-c-opts": 3, "s-c-ready": 4, "s-a-progress": 5 },
     open: { "s-o-pick": 1, "s-o-list": 2, "s-o-dest": 3, "s-a-progress": 4 },
+    db: { "s-d-pick": 1, "s-d-tree": 2, "s-d-action": 3, "s-d-ready": 4, "s-d-progress": 5 },
   };
   const map = MAPS[S.mode] || MAPS.join;
   const total = Math.max(...Object.values(map));

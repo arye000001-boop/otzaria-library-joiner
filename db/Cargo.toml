@@ -1,0 +1,14 @@
+[package]
+name = "seforim-db"
+version.workspace = true
+edition = "2021"
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+# מקובע ל-libzstd 1.5.5 כמו בשאר הפרויקט (הספרייה נבנית איתו)
+zstd = { version = "=0.13.0", features = ["zstdmt"] }
+serde = { version = "1", features = ["derive"] }
+fs2 = "0.4"
+
+[dev-dependencies]
+sha2 = "0.10"

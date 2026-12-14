@@ -24,7 +24,7 @@ jobs:
       - name: Install reference tools
         run: sudo apt-get update && sudo apt-get install -y p7zip-full zip unzip zstd python3
       - name: Interop tests
-        run: cargo test --locked -p archive-core -p joiner-core --release
+        run: cargo test --locked -p archive-core -p joiner-core -p seforim-db --release
 
   windows:
     runs-on: windows-latest
@@ -46,7 +46,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --release -- -D warnings
 
       - name: Tests (core)
-        run: cargo test --locked -p joiner-core -p archive-core --release
+        run: cargo test --locked -p joiner-core -p archive-core -p seforim-db --release
 
       - name: Build portable exe
         run: cargo build --locked --release -p otzaria-joiner --features custom-protocol
