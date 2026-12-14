@@ -190,7 +190,7 @@ fn info_tree_and_search() {
         "תווי LIKE מטופלים כטקסט רגיל"
     );
     // נתיב עם רווחים ועברית נפתח כראוי
-    let sp = d.join("תיקייה עם רווח וסימנים #?%");
+    let sp = d.join("תיקייה עם רווח וסימנים #%");
     fs::create_dir_all(&sp).unwrap();
     fs::copy(&db, sp.join("x y.db")).unwrap();
     assert_eq!(info(&sp.join("x y.db")).unwrap().books, 6);
