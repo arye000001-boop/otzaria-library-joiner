@@ -485,11 +485,30 @@ fn app_info(state: State<AppState>) -> serde_json::Value {
     })
 }
 
+/// מוחק את תיקיית הנתונים. ב-Windows קבצים שתהליכי WebView2 עדיין מחזיקים אינם ניתנים למחיקה,
+/// ולכן מנסים שוב כמה שניות עד שהם נסגרים.
+fn wipe_dir(dir: &Path) {
+    for _ in 0..50 {
+        if !dir.exists() || std::fs::remove_dir_all(dir).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 fn main() {
     let out_dir = exe_dir();
     // WebView2 שומר פרופיל. מפנים אותו לתיקייה סמוכה לקובץ כדי שלא ייכתב דבר ל-AppData
     let data_dir = out_dir.join(".otzaria-joiner-data");
     let cleanup = data_dir.clone();
+
+    // גם כל הקבצים הזמניים של התהליך (SQLite, WebView2) נכתבים לתיקיית הנתונים ולא ל-%TEMP%.
+    // זה נעשה פעם אחת, לפני שנוצרים threads, ולא נוגעים בזה יותר: משתני סביבה גלובליים לתהליך.
+    let tmp_dir = data_dir.join("tmp");
+    let _ = std::fs::create_dir_all(&tmp_dir);
+    for k in ["TMP", "TEMP", "TMPDIR", "SQLITE_TMPDIR"] {
+        std::env::set_var(k, &tmp_dir);
+    }
 
     let app = tauri::Builder::default()
         .manage(AppState {
@@ -569,7 +588,7 @@ fn main() {
 
     app.run(move |_h, event| {
         if let tauri::RunEvent::Exit = event {
-            let _ = std::fs::remove_dir_all(&cleanup);
+            wipe_dir(&cleanup);
         }
     });
 }

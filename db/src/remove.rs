@@ -13,8 +13,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 static HANDLE: Mutex<Option<InterruptHandle>> = Mutex::new(None);
-/// הסרה אחת בכל רגע: הפניית קבצי העזר של SQLite נעשית במשתני סביבה, שהם גלובליים לתהליך
-static REMOVE_LOCK: Mutex<()> = Mutex::new(());
 
 /// מפסיק מיד שאילתה שרצה כרגע (לביטול באמצע מחיקה או כיווץ).
 pub fn interrupt() {
@@ -46,34 +44,6 @@ pub struct RemoveReport {
     pub fk_violations: i64,
 }
 
-/// מגדיר את SQLITE_TMPDIR/TMP/TEMP לתיקיית היעד, ומחזיר את הערכים המקוריים בסיום
-struct EnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
-impl EnvGuard {
-    fn set(dir: &Path) -> Self {
-        let keys = ["SQLITE_TMPDIR", "TMP", "TEMP"];
-        let saved = keys.iter().map(|k| (*k, std::env::var_os(k))).collect();
-        for k in keys {
-            std::env::set_var(k, dir);
-        }
-        EnvGuard(saved)
-    }
-}
-impl Drop for EnvGuard {
-    fn drop(&mut self) {
-        for (k, v) in self.0.drain(..) {
-            match v {
-                Some(v) => std::env::set_var(k, v),
-                None => std::env::remove_var(k),
-            }
-        }
-    }
-}
-struct TempDirGuard(PathBuf);
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 struct FileGuard(PathBuf, bool);
 impl Drop for FileGuard {
     fn drop(&mut self) {
@@ -165,7 +135,6 @@ pub fn remove(
     cancel: &AtomicBool,
     progress: ProgressFn,
 ) -> Result<RemoveReport> {
-    let _lock = REMOVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let before = info(&opts.db)?;
     match before.schema_version {
         Some(v) if SUPPORTED_SCHEMAS.contains(&v) => {}
@@ -204,11 +173,9 @@ pub fn remove(
         }
     }
 
-    // קבצי העזר של SQLite (מיון, מידע זמני) נכתבים לתיקיית היעד ולא לתיקיית המערכת
-    let tmp_dir = out_dir.join(".otzaria-db-tmp");
-    fs::create_dir_all(&tmp_dir)?;
-    let _tmp_guard = TempDirGuard(tmp_dir.clone());
-    let _env_guard = EnvGuard::set(&tmp_dir);
+    // קבצי העזר של SQLite (מיון, מידע זמני) נכתבים למיקום הזמני של התהליך. האפליקציה מפנה אותו
+    // פעם אחת בהפעלה לתיקיית הנתונים שליד הקובץ. כאן בכוונה לא משנים משתני סביבה: הם גלובליים
+    // לכל התהליך ופעולות אחרות שרצות במקביל היו כותבות לשם (ובווינדוס אי אפשר למחוק את התיקייה).
 
     let name = opts
         .out
