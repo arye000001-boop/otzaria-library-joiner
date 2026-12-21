@@ -115,7 +115,8 @@ function show(id) {
     join: { "s-pick": 1, "s-action": 2, "s-ready": 3, "s-progress": 4 },
     create: { "s-c-files": 1, "s-c-format": 2, "s-c-opts": 3, "s-c-ready": 4, "s-a-progress": 5 },
     open: { "s-o-pick": 1, "s-o-list": 2, "s-o-dest": 3, "s-a-progress": 4 },
-    db: { "s-d-pick": 1, "s-d-tree": 2, "s-d-action": 3, "s-d-ready": 4, "s-d-progress": 5 },
+    db: { "s-d-pick": 1, "s-d-mode": 2, "s-d-tree": 3, "s-d-action": 4, "s-d-ready": 5, "s-d-progress": 6 },
+    dbadd: { "s-d-pick": 1, "s-d-mode": 2, "s-d-add": 3, "s-d-progress": 4 },
   };
   const map = MAPS[S.mode] || MAPS.join;
   const total = Math.max(...Object.values(map));

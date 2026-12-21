@@ -197,6 +197,25 @@
       <div class="footer"><button class="btn ghost" data-back="s-welcome">חזרה</button><button class="btn primary" id="d-pick-next" disabled>המשך</button></div>
     </section>
 
+
+    <section class="screen" id="s-d-mode" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>מה לעשות עם המסד?</h2><p class="desc" id="d-mode-desc"></p></div>
+        <div class="body scroll" id="d-mode"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-d-pick">חזרה</button><button class="btn primary" id="d-mode-next">המשך</button></div>
+    </section>
+
+    <section class="screen" id="s-d-add" hidden>
+      <div class="inner">
+        <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
+        <div class="hdr"><h2>אילו ספרים להוסיף?</h2><p class="desc">קבצי טקסט בפורמט של ספריית אוצריא: כל שורה פסקה, וכותרות בתגיות <span class="ltr">&lt;h1&gt;</span> עד <span class="ltr">&lt;h6&gt;</span>.</p></div>
+        <div class="body scroll" id="d-add"></div>
+      </div>
+      <div class="footer"><button class="btn ghost" data-back="s-d-mode">חזרה</button><button class="btn primary" id="d-add-start" disabled>התחל הוספה</button></div>
+    </section>
+
     <section class="screen" id="s-d-tree" hidden>
       <div class="inner col">
         <div class="steps"><div class="dots"></div><div class="steplabel"></div></div>
@@ -205,7 +224,7 @@
         <div class="tree" id="d-tree"></div>
         <div class="selbar" id="d-selbar">לא נבחר דבר</div>
       </div>
-      <div class="footer"><button class="btn ghost" data-back="s-d-pick">חזרה</button><button class="btn primary" id="d-tree-next" disabled>המשך</button></div>
+      <div class="footer"><button class="btn ghost" data-back="s-d-mode">חזרה</button><button class="btn primary" id="d-tree-next" disabled>המשך</button></div>
     </section>
 
     <section class="screen" id="s-d-action" hidden>

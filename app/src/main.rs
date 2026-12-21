@@ -554,7 +554,11 @@ fn main() {
             dbtool::db_exists,
             dbtool::db_cancel,
             dbtool::db_start_export,
-            dbtool::db_start_remove
+            dbtool::db_start_remove,
+            dbtool::db_pick_books,
+            dbtool::db_preview_files,
+            dbtool::db_categories,
+            dbtool::db_start_add,
         ])
         .setup(move |app| {
             let _ = std::fs::create_dir_all(&data_dir);

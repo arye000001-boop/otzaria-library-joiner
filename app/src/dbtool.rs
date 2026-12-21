@@ -332,3 +332,142 @@ pub fn db_start_remove(
     });
     Ok(())
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePreview {
+    path: String,
+    name: String,
+    title: String,
+    lines: usize,
+    headings: usize,
+    error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn db_pick_books(window: tauri::WebviewWindow) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        rfd::FileDialog::new()
+            .set_title("בחירת קבצי טקסט של ספרים")
+            .add_filter("קבצי טקסט", &["txt"])
+            .set_directory(crate::exe_dir())
+            .set_parent(&window)
+            .pick_files()
+            .unwrap_or_default()
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// ניתוח מקדים של קבצי ספרים (שם, מספר שורות וכותרות), בלי לגעת במסד
+#[tauri::command]
+pub async fn db_preview_files(paths: Vec<String>) -> Vec<FilePreview> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .iter()
+            .map(|p| {
+                let name = Path::new(p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                match sdb::preview(Path::new(p)) {
+                    Ok(v) => FilePreview {
+                        path: p.clone(),
+                        name,
+                        title: v.title,
+                        lines: v.lines,
+                        headings: v.headings,
+                        error: None,
+                    },
+                    Err(e) => FilePreview {
+                        path: p.clone(),
+                        name,
+                        title: String::new(),
+                        lines: 0,
+                        headings: 0,
+                        error: Some(e.to_string()),
+                    },
+                }
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn db_categories(path: String) -> Result<Vec<sdb::CategoryItem>, String> {
+    blocking(move || sdb::categories(Path::new(&path))).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddBookIn {
+    file: String,
+    title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddIn {
+    path: String,
+    out_dir: String,
+    out_name: String,
+    category_id: i64,
+    books: Vec<AddBookIn>,
+    overwrite: bool,
+}
+
+#[tauri::command]
+pub fn db_start_add(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    opts: AddIn,
+) -> Result<(), String> {
+    let cancel = begin(&state)?;
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let name = opts.out_name.trim().to_string();
+        let o = sdb::AddOpts {
+            db: PathBuf::from(&opts.path),
+            out: PathBuf::from(&opts.out_dir).join(&name),
+            category_id: opts.category_id,
+            books: opts
+                .books
+                .into_iter()
+                .map(|b| sdb::NewBook {
+                    file: PathBuf::from(b.file),
+                    title: b.title,
+                })
+                .collect(),
+            overwrite: opts.overwrite,
+        };
+        let mut rep = reporter(app.clone(), started);
+        let r = if name.is_empty() || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        {
+            Err(sdb::Error::Msg("שם הקובץ אינו תקין".into()))
+        } else {
+            sdb::add(&o, &cancel, &mut rep)
+        };
+        finish(
+            &app,
+            r.map(|r| DbDone {
+                kind: "add",
+                output: r.output,
+                books: r.books_added,
+                files: r.lines_added as u64,
+                bytes: 0,
+                skipped_existing: 0,
+                categories_removed: 0,
+                size_before: r.size_before,
+                size_after: r.size_after,
+                fk_violations: r.fk_violations,
+                seconds: started.elapsed().as_secs_f64(),
+            }),
+        );
+    });
+    Ok(())
+}
