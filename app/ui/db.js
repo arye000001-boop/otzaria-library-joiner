@@ -49,7 +49,31 @@ function renderDbPick() {
   box.append(pick);
   $("d-pick-next").disabled = !D.info || D.loading;
 }
-$("d-pick-next").onclick = async () => {
+$("d-pick-next").onclick = () => renderDMode();
+
+// ---------- מה לעשות עם המסד ----------
+function renderDMode() {
+  S.mode = "db";
+  const box = $("d-mode"); box.textContent = "";
+  $("d-mode-desc").textContent = `${D.info.books.toLocaleString("he-IL")} ספרים · סכמה ${D.info.schemaVersion ?? "לא ידועה"}`;
+  const can = D.info.canModify;
+  if (!can && D.flow === "add") D.flow = "tree";
+  D.flow = D.flow || "tree";
+  const opts = [
+    { id: "tree", icon: IC.folder, value: "בחירת ספרים וקטגוריות", sub: "לחילוץ לקבצים, או להסרה מהמסד." },
+    { id: "add", icon: IC.archive, value: "הוספת ספרים מקבצי טקסט", sub: can ? "יוצר מסד חדש עם הספרים שהוספת. מסד המקור לא משתנה." : `חסום: גרסת הסכמה ${D.info.schemaVersion ?? "הלא ידועה"} עוד לא נבדקה.`, disabled: !can },
+  ];
+  opts.forEach((o) => {
+    const c = card({ icon: o.icon, value: o.value, sub: o.sub, cls: o.disabled ? "" : "pick" + (D.flow === o.id ? " sel" : ""), mark: !o.disabled });
+    if (o.disabled) c.style.opacity = ".55";
+    else c.onclick = () => { box.querySelectorAll(".card").forEach((x) => x.classList.remove("sel")); c.classList.add("sel"); D.flow = o.id; };
+    box.append(c);
+  });
+  show("s-d-mode");
+}
+$("d-mode-next").onclick = async () => {
+  if (D.flow === "add") return startDAdd();
+  S.mode = "db";
   D.cache = {}; D.expanded = new Set(); D.query = ""; D.hits = null; $("d-search").value = "";
   show("s-d-tree");
   $("d-tree-desc").textContent = `${D.info.books.toLocaleString("he-IL")} ספרים בעץ`;
@@ -253,7 +277,7 @@ $("d-start").onclick = async () => {
 };
 
 // ---------- התקדמות, סיום ושגיאה ----------
-const PHASES = { copy: "מעתיק את המסד לעבודה…", delete: "מוחק ספרים וקטגוריות…", fix: "מנקה ומעדכן נתונים נלווים…", check: "בודק תקינות…", compact: "מכווץ את הקובץ החדש…", export: "" };
+const PHASES = { add: "מוסיף ספרים…", copy: "מעתיק את המסד לעבודה…", delete: "מוחק ספרים וקטגוריות…", fix: "מנקה ומעדכן נתונים נלווים…", check: "בודק תקינות…", compact: "מכווץ את הקובץ החדש…", export: "" };
 function beginDbProgress(title, sub) {
   $("d-pct").textContent = "0%"; $("d-bar-fill").style.width = "0%"; $("d-bar").classList.remove("ind");
   $("d-prog-meta").textContent = ""; $("d-prog-speed").textContent = ""; $("d-prog-size").textContent = "";
@@ -286,6 +310,11 @@ listen("db-finished", (ev) => {
     box.append(card({ icon: IC.folder, label: "יעד", value: d.output, ltrValue: true }));
     box.append(card({ icon: IC.parts, label: "חולצו", value: `${d.books.toLocaleString("he-IL")} ספרים`, sub: `${d.files.toLocaleString("he-IL")} קבצים · ${human(d.bytes)}` }));
     if (d.skippedExisting) box.append(el("div", "alert warn", `${d.skippedExisting} קבצים דולגו כי כבר קיימים ביעד.`));
+  } else if (d.kind === "add") {
+    $("d-done-title").textContent = "הספרים נוספו";
+    box.append(card({ icon: IC.archive, label: "הקובץ החדש", value: d.output, ltrValue: true }));
+    box.append(card({ icon: IC.parts, label: "נוספו", value: `${d.books.toLocaleString("he-IL")} ספרים`, sub: `${d.files.toLocaleString("he-IL")} שורות` }));
+    box.append(card({ icon: IC.check, label: "גודל", value: `${human(d.sizeBefore)} ← ${human(d.sizeAfter)}`, sub: d.fkViolations ? `אזהרה: ${d.fkViolations} הפניות שבורות. אל תשתמש בקובץ ללא בדיקה.` : "נבדק: תקין, בלי הפניות שבורות" }));
   } else {
     $("d-done-title").textContent = "המסד החדש מוכן";
     box.append(card({ icon: IC.archive, label: "הקובץ החדש", value: d.output, ltrValue: true }));
@@ -304,4 +333,83 @@ function failD(msg) { $("d-err-badge").className = "badge bad"; $("d-err-title")
 $("d-reveal").onclick = () => D.done && invoke("reveal", { path: D.done.output });
 $("d-finish").onclick = () => win.close();
 $("d-err-close").onclick = () => show("s-welcome");
-$("d-retry").onclick = () => renderDReady();
+$("d-retry").onclick = () => (D.op === "add" ? (S.mode = "dbadd", renderDAdd(), show("s-d-add")) : renderDReady());
+
+// =====================================================================
+// הוספת ספרים
+// =====================================================================
+const AD = { cats: null, cat: null, files: [], outName: "", outDir: "", overwrite: false };
+async function startDAdd() {
+  S.mode = "dbadd";
+  if (!AD.cats || AD.catsFor !== D.path) { try { AD.cats = await invoke("db_categories", { path: D.path }); } catch (e) { AD.cats = []; } AD.catsFor = D.path; AD.cat = null; AD.files = []; AD.outName = ""; }
+  if (!AD.outName) { const sg = await invoke("db_suggest", { path: D.path }); AD.outDir = sg.outDir; AD.outName = sg.outName.replace(/\.custom(\d*)\.db$/, ".extended$1.db"); }
+  renderDAdd();
+  show("s-d-add");
+}
+async function addBookFiles(paths) {
+  if (!paths.length) return;
+  const infos = await invoke("db_preview_files", { paths });
+  infos.forEach((f) => { if (!AD.files.some((x) => x.path === f.path)) AD.files.push({ ...f }); });
+  renderDAdd();
+}
+function validateAdd() {
+  const titles = AD.files.filter((f) => !f.error).map((f) => f.title.trim());
+  const dup = titles.find((t, i) => titles.indexOf(t) !== i);
+  const ready = AD.cat != null && titles.length > 0 && titles.every((t) => t) && !dup && !AD.files.some((f) => f.error) && (AD.outName || "").trim();
+  return { ready: !!ready, dup };
+}
+function renderDAdd() {
+  const box = $("d-add"); const top = box.scrollTop; box.textContent = "";
+  const items = [{ v: null, l: "בחר קטגוריה…" }].concat((AD.cats || []).map((c) => ({ v: c.id, l: c.path })));
+  box.append(field("קטגוריית יעד", dropdown(items, AD.cat, (v) => { AD.cat = v; refreshAdd(); })));
+  AD.files.forEach((f, i) => {
+    const c = card({ icon: IC.archive, value: f.error ? f.name : "", ltrValue: false, sub: f.error ? f.error : `${f.lines.toLocaleString("he-IL")} שורות · ${f.headings.toLocaleString("he-IL")} כותרות`, cls: "bookcard" + (f.error ? " bad" : "") });
+    if (!f.error) {
+      const ct = c.querySelector(".ct"); ct.querySelector(".v").remove();
+      const inp = inputEl("text", f.title, (v) => { f.title = v; refreshAdd(); }); ct.prepend(inp);
+    }
+    const x = el("button", "xbtn", "✕"); x.title = "הסרה"; x.onclick = () => { AD.files.splice(i, 1); renderDAdd(); };
+    c.append(x); box.append(c);
+  });
+  const add = el("button", "btn tonal wide", AD.files.length ? "הוספת קבצים נוספים…" : "בחירת קבצי טקסט…");
+  add.onclick = async () => addBookFiles(await invoke("db_pick_books"));
+  box.append(add);
+  box.append(field("שם קובץ המסד החדש", inputEl("text", AD.outName, (v) => { AD.outName = v; refreshAdd(); })));
+  const dest = el("div", "field"); box.append(dest);
+  const paint = () => {
+    dest.textContent = "";
+    dest.append(card({ icon: IC.folder, label: "תיקיית יעד", value: AD.outDir, ltrValue: true }));
+    const b = el("button", "btn tonal wide", "שינוי תיקיית יעד…");
+    b.onclick = async () => { const p = await invoke("arc_pick_dest", { start: AD.outDir }); if (p) { AD.outDir = p; paint(); refreshAdd(); } };
+    dest.append(b);
+  };
+  paint();
+  const status = el("div", "hintline"); status.id = "d-add-status"; box.append(status);
+  box.append(el("div", "alert warn", "מסד המקור לא ישתנה: ייווצר קובץ חדש עם הספרים. עדכוני הדלתא של אוצריא לא יתאימו למסד שונה. ספרים חדשים ייכנסו לחיפוש בטקסט כשאוצריא תעדכן את האינדקס שלה (בהגדרות העדכון האוטומטי של האינדקס)."));
+  box.scrollTop = top;
+  refreshAdd();
+}
+async function refreshAdd() {
+  const v = validateAdd(); const st = $("d-add-status"); if (!st) return;
+  let msg = "";
+  if (v.dup) msg = `השם "${v.dup}" מופיע יותר מפעם אחת.`;
+  else if (AD.cat == null) msg = "בחר קטגוריית יעד.";
+  else if (!AD.files.length) msg = "בחר לפחות קובץ אחד.";
+  AD.overwrite = false;
+  let free = null; try { free = await invoke("arc_free", { dir: AD.outDir }); AD.overwrite = await invoke("db_exists", { dir: AD.outDir, name: (AD.outName || "").trim() }); } catch (e) { /* ממשיכים */ }
+  const need = D.info.size + (256 << 20);
+  let ok = v.ready;
+  if (free != null && free < need) { msg = `אין מספיק מקום פנוי: נדרשים כ-${human(need)} ופנויים ${human(free)}.`; ok = false; }
+  else if (AD.overwrite && ok) msg = `הקובץ ${AD.outName} כבר קיים ביעד ויוחלף.`;
+  else if (!msg) msg = `נדרש מקום פנוי של כ-${human(need)} (עותק של המסד)` + (free != null ? `, פנוי: ${human(free)}` : "");
+  st.textContent = msg; st.className = ok ? "hintline" : "alert warn"; if (!ok && !v.ready && !msg) st.className = "hintline";
+  $("d-add-start").disabled = !ok;
+}
+$("d-add-start").onclick = async () => {
+  D.op = "add";
+  beginDbProgress("מוסיף ספרים…", "עובד על עותק. מסד המקור לא משתנה, ואפשר לעצור בכל רגע.");
+  try {
+    await invoke("db_start_add", { opts: { path: D.path, outDir: AD.outDir, outName: (AD.outName || "").trim(), categoryId: AD.cat, overwrite: !!AD.overwrite,
+      books: AD.files.map((f) => ({ file: f.path, title: f.title.trim() })) } });
+  } catch (e) { failD(typeof e === "string" ? e : (e && e.message) || String(e)); }
+};

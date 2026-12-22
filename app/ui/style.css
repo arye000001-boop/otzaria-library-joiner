@@ -174,3 +174,8 @@ main{position:absolute;inset:32px 0 0 0}
 #d-prog-speed{position:absolute;top:248px;inset-inline:24px;text-align:center;font-size:13px;color:var(--muted)}
 #d-prog-size{position:absolute;top:270px;inset-inline:24px;text-align:center;font-size:13px;color:var(--outline)}
 #d-bar-fill{height:100%;width:0;background:var(--primary);border-radius:4px;transition:width .12s linear}
+
+.dd-btn span:first-child,.dd-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bookcard .ct input.input{height:36px;margin-top:4px;font-size:14px}
+.bookcard.bad .s{color:var(--error)}
+.body>*{flex-shrink:0}

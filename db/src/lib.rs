@@ -3,10 +3,12 @@
 //! הסכמה נקראת מתוך הקובץ עצמו. שינוי נעשה אך ורק מול גרסאות סכמה ש"נבדקו" (`SUPPORTED_SCHEMAS`),
 //! וכל שינוי נכתב לעותק, אף פעם לא לקובץ המקור.
 
+mod add;
 mod decode;
 mod export;
 mod remove;
 
+pub use add::{add, categories, preview, AddOpts, AddReport, BookPreview, CategoryItem, NewBook};
 pub use export::{export, ExportFormat, ExportOpts, ExportReport};
 pub use remove::{interrupt, remove, RemoveOpts, RemoveReport};
 
@@ -267,7 +269,7 @@ pub struct BookHit {
     pub cat_ids: Vec<i64>,
 }
 
-fn category_map(conn: &Connection) -> Result<HashMap<i64, (Option<i64>, String)>> {
+pub(crate) fn category_map(conn: &Connection) -> Result<HashMap<i64, (Option<i64>, String)>> {
     let mut m = HashMap::new();
     let mut st = conn.prepare("SELECT id, parentId, title FROM category")?;
     let rows = st.query_map([], |r| {

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-static HANDLE: Mutex<Option<InterruptHandle>> = Mutex::new(None);
+pub(crate) static HANDLE: Mutex<Option<InterruptHandle>> = Mutex::new(None);
 
 /// מפסיק מיד שאילתה שרצה כרגע (לביטול באמצע מחיקה או כיווץ).
 pub fn interrupt() {
@@ -62,7 +62,7 @@ fn step(progress: &mut dyn FnMut(Progress), phase: &'static str, current: &str) 
     });
 }
 
-fn copy_file(
+pub(crate) fn copy_file(
     src: &Path,
     dst: &Path,
     cancel: &AtomicBool,

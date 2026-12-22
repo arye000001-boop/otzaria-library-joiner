@@ -597,3 +597,344 @@ fn not_a_library_db_is_rejected() {
     fs::write(d.join("garbage.db"), b"not a database at all").unwrap();
     assert!(info(&d.join("garbage.db")).is_err());
 }
+
+fn write_book(dir: &Path, name: &str, content: &[u8]) -> PathBuf {
+    let p = dir.join(format!("{name}.txt"));
+    fs::write(&p, content).unwrap();
+    p
+}
+fn q_i64(db: &Path, sql: &str) -> i64 {
+    count(db, sql)
+}
+
+#[test]
+fn add_books_follow_generator_and_app_conventions() {
+    let d = tmp("add1");
+    let db = make_db(&d, "7");
+    let before = sha(&db);
+    // ספר א: BOM, CRLF, כותרות מקוננות, כותרת ריקה שמדולגת, שורה ריקה, וישות
+    let mut a = vec![0xEF, 0xBB, 0xBF];
+    a.extend("<h1>שער א</h1>\r\nפסקה ראשונה &amp; עוד\r\n<h2>פרק א</h2>\r\nטקסט תחת פרק א<br>שורה\r\n\r\n<h2> </h2>\r\n<h2>פרק ב</h2>\r\nטקסט ב\r\n<h1>שער ב</h1>\r\nסוף".as_bytes());
+    let fa = write_book(&d, "ספר חדש", &a);
+    let fb = write_book(&d, "ספר שני", "בְּרֵאשִׁית בָּרָא\nשורה שניה\nשלישית".as_bytes());
+    let pa = preview(&fa).unwrap();
+    assert_eq!((pa.lines, pa.headings), (10, 4), "{pa:?}"); // 10 שורות בקובץ, והכותרת הריקה לא נספרת
+    assert!(preview(&fb).unwrap().has_nekudot);
+    let out = d.join("added.db");
+    let mut seen = Vec::new();
+    let r = add(
+        &AddOpts {
+            db: db.clone(),
+            out: out.clone(),
+            category_id: 3,
+            books: vec![
+                NewBook {
+                    file: fa,
+                    title: "ספר חדש".into(),
+                },
+                NewBook {
+                    file: fb,
+                    title: "ספר שני".into(),
+                },
+            ],
+            overwrite: false,
+        },
+        &no_cancel(),
+        &mut |p| seen.push(p.phase),
+    )
+    .unwrap();
+    assert_eq!((r.books_added, r.fk_violations), (2, 0));
+    assert_eq!(sha(&db), before, "המקור לא משתנה");
+    assert!(seen.contains(&"copy") && seen.contains(&"check"));
+    // ספרים
+    assert_eq!(q_i64(&out, "SELECT COUNT(*) FROM book"), 8);
+    let bid = q_i64(&out, "SELECT id FROM book WHERE title='ספר חדש'");
+    assert_eq!(bid, 7, "מזהה רץ אחרי המקסימום");
+    assert_eq!(q_i64(&out, "SELECT categoryId FROM book WHERE id=7"), 3);
+    assert_eq!(
+        q_i64(&out, "SELECT orderIndex FROM book WHERE id=7"),
+        4,
+        "אחרי הספר הקיים בקטגוריה"
+    );
+    assert_eq!(q_i64(&out, "SELECT totalLines FROM book WHERE id=7"), 10);
+    assert_eq!(q_i64(&out, "SELECT hasNekudot FROM book WHERE id=8"), 1);
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM source WHERE name='קבצים מקומיים'"
+        ),
+        1
+    );
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM book_has_links WHERE bookId IN (7,8)"
+        ),
+        2
+    );
+    // שורות: הכותרת הריקה דולגה (9 מתוך 10 נכנסו), אינדקסים נשמרים, heRef לפסקאות בלבד
+    assert_eq!(q_i64(&out, "SELECT COUNT(*) FROM line WHERE bookId=7"), 9);
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM line WHERE bookId=7 AND lineIndex=5"
+        ),
+        0,
+        "אינדקס הכותרת הריקה נשאר פער"
+    );
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM line WHERE bookId=7 AND heRef IS NULL"
+        ),
+        4,
+        "ארבע כותרות"
+    );
+    let he: String = Connection::open(&out)
+        .unwrap()
+        .query_row(
+            "SELECT heRef FROM line WHERE bookId=7 AND lineIndex=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(he, "ספר חדש 2");
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT charCount FROM line WHERE bookId=7 AND lineIndex=1"
+        ),
+        17
+    );
+    // תוכן עניינים: מבנה, ורשימת הטקסטים נעשית בשימוש חוזר
+    assert_eq!(
+        q_i64(&out, "SELECT COUNT(*) FROM tocText WHERE text='פרק א'"),
+        1,
+        "שימוש חוזר בטקסט קיים"
+    );
+    assert_eq!(
+        q_i64(&out, "SELECT COUNT(*) FROM tocEntry WHERE bookId=7"),
+        4
+    );
+    assert_eq!(q_i64(&out, "SELECT COUNT(*) FROM tocEntry e JOIN tocText t ON t.id=e.textId WHERE e.bookId=7 AND t.text='פרק א' AND e.textId=1"), 1);
+    let gate = q_i64(
+        &out,
+        "SELECT id FROM tocEntry WHERE bookId=7 AND level=1 ORDER BY id LIMIT 1",
+    );
+    assert_eq!(
+        q_i64(
+            &out,
+            &format!(
+                "SELECT COUNT(*) FROM tocEntry WHERE bookId=7 AND level=2 AND parentId={gate}"
+            )
+        ),
+        2
+    );
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM tocEntry WHERE bookId=7 AND level=1 AND parentId IS NULL"
+        ),
+        2
+    );
+    assert_eq!(
+        q_i64(
+            &out,
+            &format!("SELECT hasChildren FROM tocEntry WHERE id={gate}")
+        ),
+        1
+    );
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM tocEntry WHERE bookId=7 AND hasChildren=1"
+        ),
+        1
+    );
+    assert_eq!(q_i64(&out, "SELECT COUNT(*) FROM tocEntry e JOIN tocText t ON t.id=e.textId WHERE e.bookId=7 AND e.isLastChild=1 AND t.text IN ('פרק ב','שער ב')"), 2);
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM tocEntry WHERE bookId=7 AND lineId IS NULL"
+        ),
+        0,
+        "lineId מעודכן לכל כותרת"
+    );
+    assert_eq!(q_i64(&out, "SELECT COUNT(*) FROM line l JOIN tocEntry e ON e.id=l.tocEntryId WHERE l.bookId=7 AND e.lineId=l.id"), 4);
+    // line_toc: כל שורה שייכת לכותרת האחרונה שלפניה
+    let owner = |idx: i64| -> String {
+        Connection::open(&out)
+            .unwrap()
+            .query_row("SELECT t.text FROM line l JOIN line_toc lt ON lt.lineId=l.id JOIN tocEntry e ON e.id=lt.tocEntryId JOIN tocText t ON t.id=e.textId WHERE l.bookId=7 AND l.lineIndex=?1", [idx], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(owner(1), "שער א");
+    assert_eq!(owner(3), "פרק א");
+    assert_eq!(owner(4), "פרק א", "שורה ריקה שייכת לאחרון");
+    assert_eq!(owner(7), "פרק ב");
+    assert_eq!(
+        q_i64(
+            &out,
+            "SELECT COUNT(*) FROM line_toc lt JOIN line l ON l.id=lt.lineId WHERE l.bookId=7"
+        ),
+        9
+    );
+    assert_eq!(owner(9), "שער ב");
+    // דחוס באותו מילון, ומפוענח נכון על ידי הקוד הרגיל
+    let o = Connection::open(&out).unwrap();
+    let frame = |sql: &str| -> u32 {
+        zstd::zstd_safe::get_dict_id_from_frame(
+            &o.query_row(sql, [], |r| r.get::<_, Vec<u8>>(0)).unwrap(),
+        )
+        .unwrap()
+        .get()
+    };
+    assert_eq!(
+        frame("SELECT content FROM line WHERE bookId=7 AND lineIndex=1"),
+        frame("SELECT content FROM line WHERE bookId=1 AND lineIndex=0")
+    );
+    let dest = d.join("exp");
+    export(
+        &ExportOpts {
+            db: out.clone(),
+            dest: dest.clone(),
+            selection: Selection {
+                categories: vec![],
+                books: vec![7, 8],
+            },
+            format: ExportFormat::Text,
+            include_toc: true,
+            overwrite: false,
+        },
+        &no_cancel(),
+        &mut |_| {},
+    )
+    .unwrap();
+    let t = fs::read_to_string(dest.join("תנ״ך/נביאים/ספר חדש.txt")).unwrap();
+    assert!(
+        t.contains("תוכן עניינים\nשער א\n  פרק א\n  פרק ב\nשער ב\n"),
+        "{t}"
+    );
+    assert!(
+        t.contains("פסקה ראשונה & עוד\n")
+            && t.contains("טקסט תחת פרק א\nשורה\n")
+            && t.trim_end().ends_with("סוף"),
+        "{t}"
+    );
+    // תואם לשאר הכלי: אפשר להסיר את הספר שנוסף, והנתונים הנלווים מנוקים
+    let out2 = d.join("removed.db");
+    let rr = remove(
+        &RemoveOpts {
+            db: out.clone(),
+            out: out2.clone(),
+            selection: Selection {
+                categories: vec![],
+                books: vec![7],
+            },
+            remove_empty_categories: false,
+            overwrite: false,
+        },
+        &no_cancel(),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(rr.fk_violations, 0);
+    assert_eq!(
+        q_i64(&out2, "SELECT COUNT(*) FROM tocText WHERE text='שער א'"),
+        0
+    );
+    assert_eq!(
+        q_i64(&out2, "SELECT COUNT(*) FROM tocText WHERE text='פרק א'"),
+        1
+    );
+    assert_eq!(q_i64(&out2, "SELECT COUNT(*) FROM line_toc lt LEFT JOIN line l ON l.id=lt.lineId WHERE l.id IS NULL"), 0);
+}
+
+#[test]
+fn add_books_safety_rules() {
+    let d = tmp("add2");
+    let db = make_db(&d, "7");
+    let good = write_book(&d, "good", "<h1>א</h1>\nטקסט".as_bytes());
+    let bad = write_book(&d, "bad", &[0xFF, 0xFE, 0x41, 0x00, 0xE9]);
+    let c = no_cancel();
+    let mk = |books: Vec<NewBook>, out: &str, cat: i64| AddOpts {
+        db: db.clone(),
+        out: d.join(out),
+        category_id: cat,
+        books,
+        overwrite: false,
+    };
+    let nb = |f: &PathBuf, t: &str| NewBook {
+        file: f.clone(),
+        title: t.into(),
+    };
+    assert!(add(&mk(vec![nb(&bad, "x")], "a.db", 3), &c, &mut |_| {})
+        .unwrap_err()
+        .to_string()
+        .contains("UTF-8"));
+    assert!(
+        add(&mk(vec![nb(&good, "יהושע")], "b.db", 3), &c, &mut |_| {})
+            .unwrap_err()
+            .to_string()
+            .contains("כבר קיים"),
+        "כפילות שם בקטגוריה"
+    );
+    assert!(
+        add(
+            &mk(vec![nb(&good, "x"), nb(&good, "x")], "c.db", 3),
+            &c,
+            &mut |_| {}
+        )
+        .is_err(),
+        "אותו שם פעמיים ברשימה"
+    );
+    assert!(add(&mk(vec![nb(&good, "  ")], "d.db", 3), &c, &mut |_| {}).is_err());
+    assert!(add(&mk(vec![nb(&good, "x")], "e.db", 999), &c, &mut |_| {})
+        .unwrap_err()
+        .to_string()
+        .contains("קטגוריית היעד"));
+    assert!(add(&mk(vec![], "f.db", 3), &c, &mut |_| {}).is_err());
+    assert!(
+        add(
+            &AddOpts {
+                out: db.clone(),
+                ..mk(vec![nb(&good, "x")], "g.db", 3)
+            },
+            &c,
+            &mut |_| {}
+        )
+        .is_err(),
+        "יעד זהה למקור"
+    );
+    fs::write(d.join("h.db"), b"x").unwrap();
+    assert!(add(&mk(vec![nb(&good, "x")], "h.db", 3), &c, &mut |_| {}).is_err());
+    // סכמה לא מוכרת
+    let p8 = d.join("v8");
+    fs::create_dir_all(&p8).unwrap();
+    let db8 = make_db(&p8, "8");
+    assert!(add(
+        &AddOpts {
+            db: db8,
+            ..mk(vec![nb(&good, "x")], "i.db", 3)
+        },
+        &c,
+        &mut |_| {}
+    )
+    .is_err());
+    // ביטול: לא נשאר דבר
+    let cancel = AtomicBool::new(true);
+    let r = add(&mk(vec![nb(&good, "x")], "j.db", 3), &cancel, &mut |_| {});
+    assert!(matches!(r, Err(Error::Cancelled)));
+    let left: Vec<_> = fs::read_dir(&d)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    assert!(
+        !left.iter().any(|n| n.ends_with(".work") || n == "j.db"),
+        "{left:?}"
+    );
+    // רשימת קטגוריות לבחירת יעד
+    let cats = categories(&db).unwrap();
+    assert!(cats.iter().any(|c| c.id == 3 && c.path == "תנ״ך ‹ נביאים"));
+    assert_eq!(cats.len(), 5);
+}
